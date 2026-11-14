@@ -40,18 +40,24 @@ int main(int argc, char **argv) {
         switch (option_index) {
           case 0:
             seed = atoi(optarg);
-            // your code here
-            // error handling
+            if (seed <= 0) {
+              puts("Seed must be a positive integer");
+              return -1;
+            }
             break;
           case 1:
             array_size = atoi(optarg);
-            // your code here
-            // error handling
+            if (array_size <= 0) {
+              puts("Array size must be a positive integer");
+              return -1;
+            }
             break;
           case 2:
             pnum = atoi(optarg);
-            // your code here
-            // error handling
+            if (pnum <= 0) {
+              puts("Pipes amount must be a positive integer");
+              return -1;
+            }
             break;
           case 3:
             with_files = true;
@@ -90,21 +96,32 @@ int main(int argc, char **argv) {
 
   struct timeval start_time;
   gettimeofday(&start_time, NULL);
+  
+  int pipes[pnum][2];
+  char files[pnum][30];
+  for (int i = 0; i < pnum; ++i)
+    sprintf(files[i], "sync%02d.bin", i);
 
   for (int i = 0; i < pnum; i++) {
+    pipe(pipes[i]);
     pid_t child_pid = fork();
+    
     if (child_pid >= 0) {
       // successful fork
       active_child_processes += 1;
       if (child_pid == 0) {
-        // child process
+        int begin = i * (array_size / pnum);
+        int end = (i == array_size-1) ? array_size : (i + 1) * (array_size / pnum);
 
-        // parallel somehow
+        struct MinMax local_res = GetMinMax(array, begin, end);
 
         if (with_files) {
-          // use files here
+          FILE* file = fopen(files[i], "wb");
+          fwrite(&local_res, sizeof(struct MinMax), 1, file);
+          fclose(file);
         } else {
-          // use pipe here
+          write(pipes[i][1], &local_res, sizeof(struct MinMax));
+          close(pipes[i][1]);
         }
         return 0;
       }
@@ -116,27 +133,25 @@ int main(int argc, char **argv) {
   }
 
   while (active_child_processes > 0) {
-    // your code here
-
+    wait(NULL);
     active_child_processes -= 1;
   }
 
-  struct MinMax min_max;
-  min_max.min = INT_MAX;
-  min_max.max = INT_MIN;
+  struct MinMax local_res = {INT_MAX, INT_MIN};
+  struct MinMax final_res = {INT_MAX, INT_MIN};
 
   for (int i = 0; i < pnum; i++) {
-    int min = INT_MAX;
-    int max = INT_MIN;
-
     if (with_files) {
-      // read from files
+      FILE* file = fopen(files[i], "rb");
+      fread(&local_res, sizeof(struct MinMax), 1, file);
+      fclose(file);
     } else {
-      // read from pipes
+      read(pipes[i][0], &local_res, sizeof(struct MinMax));
+      close(pipes[i][0]);
     }
 
-    if (min < min_max.min) min_max.min = min;
-    if (max > min_max.max) min_max.max = max;
+    if (local_res.min < final_res.min) final_res.min = local_res.min;
+    if (local_res.max > final_res.max) final_res.max = local_res.max;
   }
 
   struct timeval finish_time;
@@ -146,9 +161,12 @@ int main(int argc, char **argv) {
   elapsed_time += (finish_time.tv_usec - start_time.tv_usec) / 1000.0;
 
   free(array);
+  if (with_files)
+    for (int i = 0; i < pnum; ++i)
+      remove(files[i]);
 
-  printf("Min: %d\n", min_max.min);
-  printf("Max: %d\n", min_max.max);
+  printf("Min: %d\n", final_res.min);
+  printf("Max: %d\n", final_res.max);
   printf("Elapsed time: %fms\n", elapsed_time);
   fflush(NULL);
   return 0;

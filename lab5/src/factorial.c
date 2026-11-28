@@ -111,7 +111,7 @@ int main(int argc, char* argv[])
 
     for (int i = 0; i < pnum; ++i) {
         args[i].start = i * (k / pnum) + 1;
-        args[i].end = (i == pnum - 1 ? k : (i + 1) * (k / pnum)) + 1;
+        args[i].end = (i == pnum - 1 ? k + 1 : (i + 1) * (k / pnum)) + 1;
 
         if (pthread_create(&threads[i], NULL, calculate_mod_factorial, (void *)&args[i])) {
             printf("Error: pthread_create failed!\n");

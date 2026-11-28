@@ -12,38 +12,14 @@
 #include <sys/socket.h>
 #include <sys/types.h>
 
+#include "fact_lib.h"
+
+#define SERVERS_NUMBER  10
+
 struct Server {
   char ip[255];
   int port;
 };
-
-uint64_t MultModulo(uint64_t a, uint64_t b, uint64_t mod) {
-  uint64_t result = 0;
-  a = a % mod;
-  while (b > 0) {
-    if (b % 2 == 1)
-      result = (result + a) % mod;
-    a = (a * 2) % mod;
-    b /= 2;
-  }
-
-  return result % mod;
-}
-
-bool ConvertStringToUI64(const char *str, uint64_t *val) {
-  char *end = NULL;
-  unsigned long long i = strtoull(str, &end, 10);
-  if (errno == ERANGE) {
-    fprintf(stderr, "Out of uint64_t range: %s\n", str);
-    return false;
-  }
-
-  if (errno != 0)
-    return false;
-
-  *val = i;
-  return true;
-}
 
 int main(int argc, char **argv) {
   uint64_t k = -1;
@@ -53,10 +29,12 @@ int main(int argc, char **argv) {
   while (true) {
     int current_optind = optind ? optind : 1;
 
-    static struct option options[] = {{"k", required_argument, 0, 0},
-                                      {"mod", required_argument, 0, 0},
-                                      {"servers", required_argument, 0, 0},
-                                      {0, 0, 0, 0}};
+    static struct option options[] = {
+      {"k", required_argument, 0, 0},
+      {"mod", required_argument, 0, 0},
+      {"servers", required_argument, 0, 0},
+      {0, 0, 0, 0}
+    };
 
     int option_index = 0;
     int c = getopt_long(argc, argv, "", options, &option_index);
@@ -92,21 +70,35 @@ int main(int argc, char **argv) {
     }
   }
 
-  if (k == -1 || mod == -1 || !strlen(servers)) {
-    fprintf(stderr, "Using: %s --k 1000 --mod 5 --servers /path/to/file\n",
-            argv[0]);
+  if (k == -1 || mod == -1 || strlen(servers) == 0) {
+    fprintf(stderr, "Using: %s --k 1000 --mod 5 --servers /path/to/file\n", argv[0]);
     return 1;
   }
 
   // TODO: for one server here, rewrite with servers from file
-  unsigned int servers_num = 1;
-  struct Server *to = malloc(sizeof(struct Server) * servers_num);
-  // TODO: delete this and parallel work between servers
-  to[0].port = 20001;
-  memcpy(to[0].ip, "127.0.0.1", sizeof("127.0.0.1"));
+  FILE *file = fopen(servers, "r");
+
+  if (!file) {
+    fprintf(stderr, "Error %d opening file %s", errno, servers);
+    return -1;
+  }
+
+  unsigned int servers_num = 0;
+  struct Server to[SERVERS_NUMBER];
+  char buffer_ip[255];
+  int buffer_port;
+
+  while (fscanf(file, "%19s %d", buffer_ip, &buffer_port) == 2) {
+    to[servers_num].port = buffer_port;
+    memcpy(to[servers_num].ip, buffer_ip, sizeof(buffer_ip));
+    ++servers_num;
+  }
+
+  fclose(file);
 
   // TODO: work continiously, rewrite to make parallel
-  for (int i = 0; i < servers_num; i++) {
+  int sockets[SERVERS_NUMBER];
+  for (int i = 0; i < servers_num; ++i) {
     struct hostent *hostname = gethostbyname(to[i].ip);
     if (hostname == NULL) {
       fprintf(stderr, "gethostbyname failed with %s\n", to[i].ip);
@@ -119,10 +111,13 @@ int main(int argc, char **argv) {
     server.sin_addr.s_addr = *((unsigned long *)hostname->h_addr);
 
     int sck = socket(AF_INET, SOCK_STREAM, 0);
+
     if (sck < 0) {
       fprintf(stderr, "Socket creation failed!\n");
       exit(1);
     }
+
+    sockets[i] = sck;
 
     if (connect(sck, (struct sockaddr *)&server, sizeof(server)) < 0) {
       fprintf(stderr, "Connection failed\n");
@@ -131,8 +126,8 @@ int main(int argc, char **argv) {
 
     // TODO: for one server
     // parallel between servers
-    uint64_t begin = 1;
-    uint64_t end = k;
+    uint64_t begin = i * (k / servers_num) + 1;
+    uint64_t end = (i == servers_num - 1) ? k + 1 : (i + 1) * (k / servers_num) + 1;
 
     char task[sizeof(uint64_t) * 3];
     memcpy(task, &begin, sizeof(uint64_t));
@@ -143,7 +138,11 @@ int main(int argc, char **argv) {
       fprintf(stderr, "Send failed\n");
       exit(1);
     }
+  }
 
+  uint64_t result = 1;
+  for (int i = 0; i < servers_num; ++i) {
+    int sck = sockets[i];
     char response[sizeof(uint64_t)];
     if (recv(sck, response, sizeof(response), 0) < 0) {
       fprintf(stderr, "Recieve failed\n");
@@ -154,11 +153,12 @@ int main(int argc, char **argv) {
     // unite results
     uint64_t answer = 0;
     memcpy(&answer, response, sizeof(uint64_t));
-    printf("answer: %llu\n", answer);
+    result = MultModulo(result, answer, mod);
 
     close(sck);
   }
-  free(to);
+
+  printf("result: %lu\n", result);
 
   return 0;
 }

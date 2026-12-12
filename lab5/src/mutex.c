@@ -10,7 +10,7 @@ void do_one_thing(int *pnum_times) {
   int work;
 
   for (int i = 0; i < 50; ++i) {
-    pthread_mutex_lock(&mut);
+    // pthread_mutex_lock(&mut);
 
     printf("one: ");
     work = *pnum_times;
@@ -23,7 +23,7 @@ void do_one_thing(int *pnum_times) {
     // Записываем обратно увеличенное значение
     *pnum_times = work;
 
-    pthread_mutex_unlock(&mut);
+    // pthread_mutex_unlock(&mut);
   }
 }
 
@@ -31,7 +31,7 @@ void do_another_thing(int *pnum_times) {
   int work;
   
   for (int i = 0; i < 50; ++i) {
-    pthread_mutex_lock(&mut);
+    // pthread_mutex_lock(&mut);
 
     printf("two: ");
     work = *pnum_times;
@@ -44,7 +44,7 @@ void do_another_thing(int *pnum_times) {
     // Записываем обратно увеличенное значение
     *pnum_times = work;
 
-	  pthread_mutex_unlock(&mut);
+	  // pthread_mutex_unlock(&mut);
   }
 }
 

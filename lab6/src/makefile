@@ -20,3 +20,4 @@ demo:
 	./server --port 8457 --tnum 2 &> /dev/null &
 	./client --k 124567 --mod 9000041 --servers servers_list.txt
 	killall server
+	
